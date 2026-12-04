@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 45 70% 98%;
+    --foreground: 226 42% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 226 42% 16%;
+    --primary: 168 78% 38%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 185 65% 94%;
+    --secondary-foreground: 182 70% 24%;
+    --muted: 42 40% 95%;
+    --muted-foreground: 224 16% 45%;
+    --accent: 280 75% 95%;
+    --accent-foreground: 274 65% 38%;
+    --destructive: 350 86% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 215 35% 89%;
+    --input: 215 35% 87%;
+    --ring: 168 78% 38%;
+    --radius: 1.15rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    background-image:
+      radial-gradient(circle at 8% 12%, rgba(244, 114, 182, 0.14) 0px, transparent 36%),
+      radial-gradient(circle at 92% 10%, rgba(56, 189, 248, 0.16) 0px, transparent 38%),
+      radial-gradient(circle at 88% 85%, rgba(251, 191, 36, 0.15) 0px, transparent 40%),
+      radial-gradient(circle at 12% 88%, rgba(52, 211, 153, 0.14) 0px, transparent 38%);
+    background-attachment: fixed;
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.5s ease-in-out infinite;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #5eead4, #93c5fd);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #14b8a6, #38bdf8);
+}
