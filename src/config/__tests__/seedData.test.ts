@@ -17,16 +17,20 @@ describe('Seed project', () => {
         _dockbuddy_data: 'folder-data',
       },
       ownerMemberId: 'a3',
-      ownerName: 'Anggota Satu',
-      ownerEmail: 'satu@example.com',
-      member2Name: 'Anggota Dua',
-      member2Email: 'dua@example.com',
-      member3Name: 'Anggota Tiga',
-      member3Email: 'tiga@example.com',
+      members: {
+        a1: { name: 'Anggota Satu', email: 'satu@example.com' },
+        a2: { name: 'Anggota Dua', email: 'dua@example.com' },
+        a3: { name: 'Anggota Tiga', email: 'tiga@example.com' },
+      },
     });
 
     expect(collections['members.json'].data.filter((member) => member.isOwner).map((m) => m.id))
       .toEqual(['a3']);
+    expect(collections['members.json'].data.map(({ id, email }) => [id, email])).toEqual([
+      ['a1', 'satu@example.com'],
+      ['a2', 'dua@example.com'],
+      ['a3', 'tiga@example.com'],
+    ]);
     expect(collections['tasks.json'].data.find((task) => task.id === 'task-a')?.raci).toEqual({
       a1: 'S',
       a2: 'S',

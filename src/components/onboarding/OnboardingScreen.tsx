@@ -37,7 +37,8 @@ export function OnboardingScreen() {
   } = useProjectStore();
 
   const [rootFolderName, setRootFolderName] = useState(DEFAULT_ROOT_FOLDER_NAME);
-  const [member1Name, setMember1Name] = useState(session?.userName || 'Anggota 1');
+  const [member1Name, setMember1Name] = useState('Anggota 1');
+  const [member1Email, setMember1Email] = useState('');
   const [ownerMemberId, setOwnerMemberId] = useState<MemberId>('a1');
   const [member2Name, setMember2Name] = useState('Anggota 2');
   const [member2Email, setMember2Email] = useState('');
@@ -45,12 +46,6 @@ export function OnboardingScreen() {
   const [member3Email, setMember3Email] = useState('');
   const [folderLinkInput, setFolderLinkInput] = useState(lastSavedFolderId || '');
   const [pickerError, setPickerError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (session?.userName && (member1Name === 'Anggota 1' || member1Name === 'Anggota 1 (Pemilik)')) {
-      setMember1Name(session.userName);
-    }
-  }, [session?.userName, member1Name]);
 
   useEffect(() => {
     if (lastSavedFolderId && !folderLinkInput) {
@@ -64,17 +59,48 @@ export function OnboardingScreen() {
   const isFileOrigin = window.location.protocol === 'file:';
   const canUseGoogleOAuth = oauthConfigured && !isFileOrigin;
 
+  const handleOwnerChange = (memberId: MemberId) => {
+    setOwnerMemberId(memberId);
+    if (memberId === 'a1') {
+      setMember1Name('Anggota 1');
+      setMember1Email('');
+    } else if (memberId === 'a2') {
+      setMember2Name('Anggota 2');
+      setMember2Email('');
+    } else {
+      setMember3Name('Anggota 3');
+      setMember3Email('');
+    }
+  };
+
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload = {
       rootFolderName,
       ownerMemberId,
-      ownerName: member1Name.trim() || 'Anggota 1',
-      ownerEmail: session?.userEmail || 'anggota1@kelompok9.ac.id',
-      member2Name: member2Name.trim() || 'Anggota 2',
-      member2Email: member2Email.trim(),
-      member3Name: member3Name.trim() || 'Anggota 3',
-      member3Email: member3Email.trim(),
+      members: {
+        a1:
+          ownerMemberId === 'a1'
+            ? {
+                name: session?.userName || 'Anggota 1',
+                email: session?.userEmail || '',
+              }
+            : { name: member1Name.trim() || 'Anggota 1', email: member1Email.trim() },
+        a2:
+          ownerMemberId === 'a2'
+            ? {
+                name: session?.userName || 'Anggota 2',
+                email: session?.userEmail || '',
+              }
+            : { name: member2Name.trim() || 'Anggota 2', email: member2Email.trim() },
+        a3:
+          ownerMemberId === 'a3'
+            ? {
+                name: session?.userName || 'Anggota 3',
+                email: session?.userEmail || '',
+              }
+            : { name: member3Name.trim() || 'Anggota 3', email: member3Email.trim() },
+      },
     };
     if (isDemoMode) {
       createDemoProject(payload);
@@ -89,12 +115,11 @@ export function OnboardingScreen() {
       createDemoProject({
         rootFolderName: DEFAULT_ROOT_FOLDER_NAME,
         ownerMemberId: 'a1',
-        ownerName: 'Nadia Putri',
-        ownerEmail: 'nadia.a1@kelompok9.ac.id',
-        member2Name: 'Raka Pratama',
-        member2Email: 'raka.a2@kelompok9.ac.id',
-        member3Name: 'Sinta Dewi',
-        member3Email: 'sinta.a3@kelompok9.ac.id',
+        members: {
+          a1: { name: 'Nadia Putri', email: 'nadia.a1@kelompok9.ac.id' },
+          a2: { name: 'Raka Pratama', email: 'raka.a2@kelompok9.ac.id' },
+          a3: { name: 'Sinta Dewi', email: 'sinta.a3@kelompok9.ac.id' },
+        },
       });
       return;
     }
@@ -358,7 +383,7 @@ export function OnboardingScreen() {
                           <select
                             id="owner-member"
                             value={ownerMemberId}
-                            onChange={(e) => setOwnerMemberId(e.target.value as MemberId)}
+                            onChange={(e) => handleOwnerChange(e.target.value as MemberId)}
                             className="h-10 w-full rounded-xl border border-teal-200 bg-white px-3 text-sm text-slate-800"
                           >
                             <option value="a1">Anggota 1 · Protein &amp; Binding Site</option>
@@ -366,7 +391,8 @@ export function OnboardingScreen() {
                             <option value="a3">Anggota 3 · Analisis, QC &amp; Laporan</option>
                           </select>
                           <p className="text-[11px] text-teal-800">
-                            Pemilik proyek tidak mengubah pembagian tugas R/S/K.
+                            Akun yang login otomatis menjadi anggota terpilih. Isi email anggota
+                            lainnya; pemilik proyek tidak mengubah pembagian tugas R/S/K.
                           </p>
                         </div>
 
@@ -394,12 +420,24 @@ export function OnboardingScreen() {
                           </div>
                           <Input
                             className="rounded-xl bg-white"
-                            value={member1Name}
+                            value={
+                              ownerMemberId === 'a1'
+                                ? session?.userName || 'Anggota 1'
+                                : member1Name
+                            }
                             onChange={(e) => setMember1Name(e.target.value)}
                             placeholder="Nama Anggota 1"
+                            disabled={ownerMemberId === 'a1'}
                             required
                           />
-                          <Input className="rounded-xl bg-white/70" value={session.userEmail} disabled />
+                          <Input
+                            className="rounded-xl bg-white/70"
+                            type="email"
+                            value={ownerMemberId === 'a1' ? session?.userEmail || '' : member1Email}
+                            onChange={(e) => setMember1Email(e.target.value)}
+                            placeholder="email.anggota1@gmail.com"
+                            disabled={ownerMemberId === 'a1'}
+                          />
                         </div>
 
                         <div className="grid gap-3 rounded-2xl border border-violet-200 bg-violet-50/70 p-4 sm:grid-cols-2">
@@ -413,17 +451,27 @@ export function OnboardingScreen() {
                           </div>
                           <Input
                             className="rounded-xl bg-white"
-                            value={member2Name}
+                            value={
+                              ownerMemberId === 'a2'
+                                ? session?.userName || 'Anggota 2'
+                                : member2Name
+                            }
                             onChange={(e) => setMember2Name(e.target.value)}
                             placeholder="Nama Anggota 2"
+                            disabled={ownerMemberId === 'a2'}
                             required
                           />
                           <Input
-                            className="rounded-xl bg-white"
+                            className={
+                              ownerMemberId === 'a2'
+                                ? 'rounded-xl bg-white/70'
+                                : 'rounded-xl bg-white'
+                            }
                             type="email"
-                            value={member2Email}
+                            value={ownerMemberId === 'a2' ? session?.userEmail || '' : member2Email}
                             onChange={(e) => setMember2Email(e.target.value)}
                             placeholder="email.anggota2@gmail.com"
+                            disabled={ownerMemberId === 'a2'}
                           />
                         </div>
 
@@ -438,17 +486,27 @@ export function OnboardingScreen() {
                           </div>
                           <Input
                             className="rounded-xl bg-white"
-                            value={member3Name}
+                            value={
+                              ownerMemberId === 'a3'
+                                ? session?.userName || 'Anggota 3'
+                                : member3Name
+                            }
                             onChange={(e) => setMember3Name(e.target.value)}
                             placeholder="Nama Anggota 3"
+                            disabled={ownerMemberId === 'a3'}
                             required
                           />
                           <Input
-                            className="rounded-xl bg-white"
+                            className={
+                              ownerMemberId === 'a3'
+                                ? 'rounded-xl bg-white/70'
+                                : 'rounded-xl bg-white'
+                            }
                             type="email"
-                            value={member3Email}
+                            value={ownerMemberId === 'a3' ? session?.userEmail || '' : member3Email}
                             onChange={(e) => setMember3Email(e.target.value)}
                             placeholder="email.anggota3@gmail.com"
+                            disabled={ownerMemberId === 'a3'}
                           />
                         </div>
 

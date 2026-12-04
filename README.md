@@ -19,7 +19,7 @@ Setelah website GitHub Pages aktif, buka:
 
 1. Masuk dengan akun Google yang sudah diizinkan oleh admin aplikasi.
 2. Pilih **Buat Project Baru**, isi nama tim, serta nama dan email Google semua anggota.
-3. Pilih **Pemilik Workspace** (Anggota 1, 2, atau 3). Peran ini adalah pemilik di DockBuddy; pemilik folder Drive tetap mengikuti akun yang membuat folder.
+3. Pilih **Pemilik Workspace** (Anggota 1, 2, atau 3). Akun Google yang sedang login otomatis ditempatkan pada anggota terpilih; isi nama dan email anggota lainnya. Peran ini adalah pemilik di DockBuddy; pemilik folder Drive tetap mengikuti akun yang membuat folder.
 4. Klik **Buat Folder & Mulai Sekarang**. DockBuddy membuat folder kerja dan membagikannya ke email anggota yang diisi.
 5. Salin tautan folder utama Google Drive dan kirimkan ke anggota tim.
 

@@ -33,12 +33,7 @@ export type SyncIndicatorStatus = 'tersimpan' | 'menyimpan' | 'konflik' | 'offli
 export interface CreateProjectInput {
   rootFolderName: string;
   ownerMemberId: MemberId;
-  ownerName: string;
-  ownerEmail: string;
-  member2Name: string;
-  member2Email: string;
-  member3Name: string;
-  member3Email: string;
+  members: Record<MemberId, { name: string; email: string }>;
 }
 
 interface ProjectState {
@@ -193,21 +188,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ status: 'loading', syncStatus: 'menyimpan', errorMessage: null, warnings: [] });
     try {
       const folderName = input.rootFolderName.trim() || DEFAULT_ROOT_FOLDER_NAME;
+      const memberIds: MemberId[] = ['a1', 'a2', 'a3'];
+      const memberEmails = memberIds
+        .filter((memberId) => memberId !== input.ownerMemberId)
+        .map((memberId) => input.members[memberId].email);
       const result = await createProjectDriveStructure(
         folderName,
-        [input.member2Email, input.member3Email],
+        memberEmails,
         (subfolderIds, rootFolderId) =>
           buildInitialSeedCollections({
             rootFolderId,
             rootFolderName: folderName,
             subfolderIds,
             ownerMemberId: input.ownerMemberId,
-            ownerName: input.ownerName,
-            ownerEmail: input.ownerEmail,
-            member2Name: input.member2Name,
-            member2Email: input.member2Email,
-            member3Name: input.member3Name,
-            member3Email: input.member3Email,
+            members: input.members,
           }),
       );
 
@@ -231,7 +225,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         collections: result.collections,
         collectionFileIds: result.layout.collectionFileIds,
         modifiedTimes: result.layout.modifiedTimes,
-        activeMemberId: resolveMemberIdByEmail(result.collections, input.ownerEmail),
+        activeMemberId: input.ownerMemberId,
         lastSavedFolderId: result.rootFolder.id,
         warnings: result.sharingWarnings,
         isDemoProject: false,
@@ -337,12 +331,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       rootFolderName: input.rootFolderName.trim() || DEFAULT_ROOT_FOLDER_NAME,
       subfolderIds,
       ownerMemberId: input.ownerMemberId,
-      ownerName: input.ownerName || 'Nadia Putri',
-      ownerEmail: input.ownerEmail || 'nadia.a1@kelompok9.ac.id',
-      member2Name: input.member2Name || 'Raka Pratama',
-      member2Email: input.member2Email || 'raka.a2@kelompok9.ac.id',
-      member3Name: input.member3Name || 'Sinta Dewi',
-      member3Email: input.member3Email || 'sinta.a3@kelompok9.ac.id',
+      members: {
+        a1: {
+          name: input.members.a1.name || 'Nadia Putri',
+          email: input.members.a1.email || 'nadia.a1@kelompok9.ac.id',
+        },
+        a2: {
+          name: input.members.a2.name || 'Raka Pratama',
+          email: input.members.a2.email || 'raka.a2@kelompok9.ac.id',
+        },
+        a3: {
+          name: input.members.a3.name || 'Sinta Dewi',
+          email: input.members.a3.email || 'sinta.a3@kelompok9.ac.id',
+        },
+      },
     });
 
     attachSyncManager(set, {
@@ -370,7 +372,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       collections,
       collectionFileIds: {},
       modifiedTimes: {},
-      activeMemberId: resolveMemberIdByEmail(collections, input.ownerEmail),
+      activeMemberId: input.ownerMemberId,
       isDemoProject: true,
     });
   },

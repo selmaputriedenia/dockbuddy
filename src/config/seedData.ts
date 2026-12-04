@@ -5,12 +5,7 @@ export interface CreateProjectSeedOptions {
   rootFolderName: string;
   subfolderIds: ProjectData['subfolderIds'];
   ownerMemberId?: MemberId;
-  ownerName: string;
-  ownerEmail: string;
-  member2Name: string;
-  member2Email: string;
-  member3Name: string;
-  member3Email: string;
+  members: Record<MemberId, Pick<Member, 'name' | 'email'>>;
 }
 
 function envelope<T>(data: T, now: string, updatedBy = 'a1') {
@@ -45,8 +40,8 @@ export function buildInitialSeedCollections(opts: CreateProjectSeedOptions): Col
     {
       id: 'a1',
       roleCode: 'Anggota 1',
-      name: opts.ownerName || 'Anggota 1',
-      email: opts.ownerEmail,
+      name: opts.members.a1.name || 'Anggota 1',
+      email: opts.members.a1.email,
       focusArea: 'Protein & Binding Site',
       isOwner: (opts.ownerMemberId ?? 'a1') === 'a1',
       reviewsMemberId: 'a2',
@@ -56,8 +51,8 @@ export function buildInitialSeedCollections(opts: CreateProjectSeedOptions): Col
     {
       id: 'a2',
       roleCode: 'Anggota 2',
-      name: opts.member2Name || 'Anggota 2',
-      email: opts.member2Email,
+      name: opts.members.a2.name || 'Anggota 2',
+      email: opts.members.a2.email,
       focusArea: 'Ligan & Docking',
       isOwner: opts.ownerMemberId === 'a2',
       reviewsMemberId: 'a3',
@@ -67,8 +62,8 @@ export function buildInitialSeedCollections(opts: CreateProjectSeedOptions): Col
     {
       id: 'a3',
       roleCode: 'Anggota 3',
-      name: opts.member3Name || 'Anggota 3',
-      email: opts.member3Email,
+      name: opts.members.a3.name || 'Anggota 3',
+      email: opts.members.a3.email,
       focusArea: 'Analisis, QC, Visualisasi, Laporan',
       isOwner: opts.ownerMemberId === 'a3',
       reviewsMemberId: 'a1',
