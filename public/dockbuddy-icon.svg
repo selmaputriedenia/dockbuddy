@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="background" x1="30" y1="24" x2="480" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14B8A6" />
+      <stop offset=".52" stop-color="#0EA5E9" />
+      <stop offset="1" stop-color="#8B5CF6" />
+    </linearGradient>
+    <linearGradient id="body" x1="152" y1="110" x2="360" y2="404" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#99F6E4" />
+      <stop offset="1" stop-color="#0D9488" />
+    </linearGradient>
+    <filter id="shadow" x="80" y="86" width="352" height="370" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="12" />
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#background)" />
+  <circle cx="92" cy="112" r="13" fill="#CCFBF1" opacity=".8" />
+  <circle cx="418" cy="126" r="17" fill="#FDE68A" opacity=".8" />
+  <circle cx="396" cy="408" r="10" fill="#FBCFE8" opacity=".85" />
+  <ellipse cx="256" cy="272" rx="206" ry="78" fill="none" stroke="#FEF3C7" stroke-width="8" stroke-dasharray="17 19" transform="rotate(-18 256 272)" opacity=".9" />
+  <circle cx="440" cy="212" r="23" fill="#FBBF24" stroke="#FFF" stroke-width="8" />
+  <circle cx="72" cy="322" r="20" fill="#F472B6" stroke="#FFF" stroke-width="8" />
+  <ellipse cx="205" cy="420" rx="34" ry="15" fill="#0F766E" />
+  <ellipse cx="307" cy="420" rx="34" ry="15" fill="#0F766E" />
+  <path d="M142 282c-43-30-49-69-27-91" fill="none" stroke="#5EEAD4" stroke-width="27" stroke-linecap="round" />
+  <path d="M370 282c42-30 49-69 27-91" fill="none" stroke="#5EEAD4" stroke-width="27" stroke-linecap="round" />
+  <circle cx="256" cy="274" r="140" fill="#064E3B" opacity=".25" filter="url(#shadow)" />
+  <circle cx="256" cy="264" r="137" fill="url(#body)" stroke="#FFF" stroke-width="13" />
+  <path d="M256 126V87" fill="none" stroke="#0F766E" stroke-width="15" stroke-linecap="round" />
+  <circle cx="256" cy="69" r="24" fill="#FBBF24" stroke="#FFF" stroke-width="9" />
+  <rect x="149" y="203" width="94" height="70" rx="34" fill="#E0F2FE" stroke="#0369A1" stroke-width="12" />
+  <rect x="269" y="203" width="94" height="70" rx="34" fill="#E0F2FE" stroke="#0369A1" stroke-width="12" />
+  <path d="M243 237h26" stroke="#0369A1" stroke-width="12" stroke-linecap="round" />
+  <circle cx="198" cy="237" r="15" fill="#0F172A" />
+  <circle cx="204" cy="231" r="6" fill="#FFF" />
+  <circle cx="314" cy="237" r="15" fill="#0F172A" />
+  <circle cx="320" cy="231" r="6" fill="#FFF" />
+  <ellipse cx="164" cy="300" rx="23" ry="13" fill="#FB7185" opacity=".8" />
+  <ellipse cx="348" cy="300" rx="23" ry="13" fill="#FB7185" opacity=".8" />
+  <path d="M218 314q38 38 76 0" fill="none" stroke="#0F172A" stroke-width="13" stroke-linecap="round" />
+</svg>
