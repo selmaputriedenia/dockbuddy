@@ -212,7 +212,7 @@ export function DashboardPage() {
 
       {/* Progres Per Tahap (1-4) & Per Anggota */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="rounded-3xl">
+        <Card className="min-w-0 rounded-3xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Layers className="h-5 w-5 text-violet-600" />
@@ -246,7 +246,7 @@ export function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-3xl">
+        <Card className="min-w-0 rounded-3xl">
           <CardHeader>
             <CardTitle className="text-lg">Progres Per Anggota Tim</CardTitle>
           </CardHeader>

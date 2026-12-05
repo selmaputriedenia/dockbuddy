@@ -35,6 +35,27 @@ export class DriveApiError extends Error {
   }
 }
 
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(concurrency, items.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        results[index] = await mapper(items[index]);
+      }
+    }),
+  );
+
+  return results;
+}
+
 export async function authorizedGoogleFetch(
   url: string,
   init: RequestInit = {},
@@ -298,14 +319,29 @@ export async function readOrRebuildEntityFolder(
     (c) => c.name.endsWith('.json') && c.name !== INDEX_FILE_NAME,
   );
 
+  const [entityItems, parsedIndex] = await Promise.all([
+    mapWithConcurrency(entityFiles, 6, async (meta) => ({
+      meta,
+      raw: (await readJsonFile<Record<string, unknown>>(meta.id)) ?? {},
+    })),
+    (async () => {
+      if (!indexMeta) return null;
+      try {
+        const rawIdx = await readJsonFile<unknown>(indexMeta.id);
+        return CollectionIndexSchema.parse(rawIdx);
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+
   const itemsById = new Map<string, Record<string, unknown>>();
   const entityFileIds: Record<string, string> = {};
   const entityModifiedTimes: Record<string, string> = {};
   const fileMap: Record<string, string> = {};
   let latestModifiedTime = '';
 
-  for (const meta of entityFiles) {
-    const raw = (await readJsonFile<Record<string, unknown>>(meta.id)) ?? {};
+  for (const { meta, raw } of entityItems) {
     const id = String(raw.id || meta.name.replace(/\.json$/, ''));
     const key = `${collectionFile}:${id}`;
     itemsById.set(id, { ...raw, id });
@@ -314,16 +350,6 @@ export async function readOrRebuildEntityFolder(
     fileMap[id] = meta.name;
     if (meta.modifiedTime && meta.modifiedTime > latestModifiedTime) {
       latestModifiedTime = meta.modifiedTime;
-    }
-  }
-
-  let parsedIndex: CollectionIndex | null = null;
-  if (indexMeta) {
-    try {
-      const rawIdx = await readJsonFile<unknown>(indexMeta.id);
-      parsedIndex = CollectionIndexSchema.parse(rawIdx);
-    } catch {
-      parsedIndex = null;
     }
   }
 
@@ -384,8 +410,11 @@ export async function readAppendOnlyDriveFolder(folderId: string): Promise<{
   const combined: Array<Record<string, unknown>> = [];
   let latestModifiedTime = '';
 
-  for (const meta of eventFiles) {
-    const raw = await readJsonFile<unknown>(meta.id);
+  const eventItems = await mapWithConcurrency(eventFiles, 6, async (meta) => ({
+    meta,
+    raw: await readJsonFile<unknown>(meta.id),
+  }));
+  for (const { meta, raw } of eventItems) {
     if (Array.isArray(raw)) {
       for (const item of raw) {
         if (item && typeof item === 'object') combined.push(item as Record<string, unknown>);
@@ -610,8 +639,10 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
   collections: CollectionMap;
   layout: DriveProjectLayout;
 }> {
-  await getFileMetadata(rootFolderId);
-  const children = await listFolderChildren(rootFolderId);
+  const [, children] = await Promise.all([
+    getFileMetadata(rootFolderId),
+    listFolderChildren(rootFolderId),
+  ]);
   const dataFolder = children.find(
     (c) =>
       c.name === DATA_FOLDER_NAME &&
@@ -625,7 +656,12 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
 
   const dataChildren = await listFolderChildren(dataFolder.id);
   const byName = new Map(dataChildren.map((f) => [f.name, f]));
-  const locksFolder = await ensureChildFolder(dataFolder.id, LOCKS_FOLDER_NAME);
+  const locksFolder =
+    dataChildren.find(
+      (child) =>
+        child.name === LOCKS_FOLDER_NAME &&
+        child.mimeType === 'application/vnd.google-apps.folder',
+    ) ?? (await createDriveFolder(LOCKS_FOLDER_NAME, dataFolder.id));
 
   const collections = {} as CollectionMap;
   const layout: DriveProjectLayout = {
@@ -641,7 +677,7 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
 
   const now = new Date().toISOString();
 
-  for (const fileName of COLLECTION_FILES) {
+  await mapWithConcurrency(COLLECTION_FILES, 4, async (fileName) => {
     const entityFolderName = ENTITY_COLLECTION_FOLDERS[fileName];
     const appendFolderName = APPEND_ONLY_FOLDERS[fileName];
     const subFolderMeta = entityFolderName
@@ -665,7 +701,7 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
         data: loaded.items,
       });
       (collections as Record<string, unknown>)[fileName] = envelope;
-      continue;
+      return;
     }
 
     if (appendFolderName && subFolderMeta) {
@@ -680,7 +716,7 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
         data: loaded.items,
       });
       (collections as Record<string, unknown>)[fileName] = envelope;
-      continue;
+      return;
     }
 
     // Fallback: file datar lama (atau singleton project.json / members.json)
@@ -693,7 +729,7 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
     (collections as Record<string, unknown>)[fileName] = parsed;
     layout.collectionFileIds[fileName] = meta.id;
     layout.modifiedTimes[fileName] = meta.modifiedTime || now;
-  }
+  });
 
   return { collections, layout };
 }

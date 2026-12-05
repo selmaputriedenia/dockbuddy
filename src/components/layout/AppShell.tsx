@@ -300,7 +300,10 @@ export function AppShell() {
           </div>
         </header>
 
-        <nav className="flex gap-1.5 overflow-x-auto border-b bg-white/90 px-3 py-2 lg:hidden">
+        <nav
+          aria-label="Navigasi utama"
+          className="flex snap-x gap-1.5 overflow-x-auto overscroll-x-contain border-b bg-white/90 px-3 py-2 lg:hidden"
+        >
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
@@ -308,19 +311,20 @@ export function AppShell() {
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  'whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold',
+                  'flex min-h-10 shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold transition-colors',
                   isActive
-                    ? 'bg-teal-600 text-white'
+                    ? 'bg-teal-600 text-white shadow-sm'
                     : 'bg-slate-100 text-slate-600 hover:bg-teal-50',
                 )
               }
             >
+              <item.icon className="h-3.5 w-3.5" aria-hidden="true" />
               {item.label}
             </NavLink>
           ))}
         </nav>
 
-        <main className="flex-1 p-4 lg:p-6">
+        <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-6">
           {syncMessage && (
             <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
               <span>{syncMessage}</span>

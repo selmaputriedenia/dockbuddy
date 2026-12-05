@@ -107,16 +107,16 @@ export function TasksPage() {
       )}
 
       <Tabs defaultValue="kanban" className="w-full">
-        <TabsList className="rounded-2xl bg-white p-1.5 border shadow-sm">
-          <TabsTrigger value="kanban" className="gap-2 rounded-xl">
+        <TabsList className="max-w-full overflow-x-auto rounded-2xl border bg-white p-1.5 shadow-sm">
+          <TabsTrigger value="kanban" className="shrink-0 gap-2 rounded-xl">
             <Kanban className="h-4 w-4" />
             Kanban Drag &amp; Drop
           </TabsTrigger>
-          <TabsTrigger value="tabel" className="gap-2 rounded-xl">
+          <TabsTrigger value="tabel" className="shrink-0 gap-2 rounded-xl">
             <Table2 className="h-4 w-4" />
             Tabel Tugas
           </TabsTrigger>
-          <TabsTrigger value="raci" className="gap-2 rounded-xl">
+          <TabsTrigger value="raci" className="shrink-0 gap-2 rounded-xl">
             <Users className="h-4 w-4" />
             Matriks R / S / K
           </TabsTrigger>
