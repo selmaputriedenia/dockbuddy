@@ -119,6 +119,14 @@ export class DriveSyncManager implements CollectionRepository {
       entityModifiedTimes: { ...params.layout.entityModifiedTimes },
       indexFileIds: { ...params.layout.indexFileIds },
       modifiedTimes: { ...params.layout.modifiedTimes },
+      appendFileModifiedTimes: params.layout.appendFileModifiedTimes
+        ? Object.fromEntries(
+            Object.entries(params.layout.appendFileModifiedTimes).map(([fileName, fileTimes]) => [
+              fileName,
+              { ...fileTimes },
+            ]),
+          )
+        : undefined,
     };
 
     for (const [k, v] of Object.entries(params.collections)) {
@@ -158,6 +166,7 @@ export class DriveSyncManager implements CollectionRepository {
       collectionFileIds: this.layout.collectionFileIds,
       modifiedTimes: this.layout.modifiedTimes,
       cachedAt: new Date().toISOString(),
+      layout: this.layout,
     });
   }
 
@@ -204,6 +213,10 @@ export class DriveSyncManager implements CollectionRepository {
         data: loaded.items,
       }) as CollectionMap[K];
       (this.collections as Record<string, unknown>)[fileName] = env;
+      this.layout.appendFileModifiedTimes = {
+        ...this.layout.appendFileModifiedTimes,
+        [fileName]: loaded.fileModifiedTimes,
+      };
       this.lastKnownCollectionData.set(fileName, structuredClone(env.data));
       await this.persistCache();
       return env;
@@ -291,12 +304,23 @@ export class DriveSyncManager implements CollectionRepository {
 
       for (const item of newlyAdded) {
         const evName = createAppendOnlyFileName(actorId);
-        await createJsonFileInFolder(folderId, evName, item);
+        const created = await createJsonFileInFolder(folderId, evName, item);
+        const fileTimes = this.layout.appendFileModifiedTimes?.[fileName] ?? {};
+        this.layout.appendFileModifiedTimes = {
+          ...this.layout.appendFileModifiedTimes,
+          [fileName]: {
+            ...fileTimes,
+            [created.id]: created.modifiedTime || new Date().toISOString(),
+          },
+        };
       }
 
       // Update status read pada notifications jika ada item lama yang berubah status read
       if (fileName === 'notifications.json' && newlyAdded.length === 0) {
         await compactAppendOnlyDriveFolder(folderId, actorId).catch(() => {});
+        if (this.layout.appendFileModifiedTimes) {
+          delete this.layout.appendFileModifiedTimes[fileName];
+        }
       }
 
       this.lastKnownCollectionData.set(fileName, structuredClone(nextEnvelope.data));
@@ -576,7 +600,11 @@ export class DriveSyncManager implements CollectionRepository {
       if (!folderId) continue;
       const res = await compactAppendOnlyDriveFolder(folderId, actorId);
       totalCompacted += res.compactedCount;
+      if (res.compactedCount > 0 && this.layout.appendFileModifiedTimes) {
+        delete this.layout.appendFileModifiedTimes[fileName];
+      }
     }
+    if (totalCompacted > 0) await this.persistCache();
     return totalCompacted;
   }
 

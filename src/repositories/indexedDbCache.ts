@@ -1,5 +1,6 @@
 import type { CollectionFileName } from '@/config/driveStructure';
 import type { CollectionMap } from '@/domain/types';
+import type { DriveProjectLayout } from '@/services/driveApi';
 
 const DB_NAME = 'dockbuddy_cache_v1';
 const STORE_NAME = 'collections';
@@ -11,6 +12,7 @@ export interface CachedProjectSnapshot {
   collectionFileIds: Partial<Record<CollectionFileName, string>>;
   modifiedTimes: Partial<Record<CollectionFileName, string>>;
   cachedAt: string;
+  layout?: DriveProjectLayout;
 }
 
 function openDb(): Promise<IDBDatabase> {

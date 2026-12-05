@@ -243,12 +243,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   joinDriveProject: async (folderInput, userEmail) => {
     set({ status: 'loading', syncStatus: 'menyimpan', errorMessage: null, warnings: [] });
     const folderId = extractFolderIdFromInput(folderInput);
+    const cached = folderId ? await driveSyncManager.tryLoadCachedSnapshot(folderId) : null;
     try {
       if (!folderId) {
         throw new Error('Masukkan ID atau tautan folder Google Drive yang valid.');
       }
 
-      const loaded = await loadExistingProjectFromDrive(folderId);
+      const loaded = await loadExistingProjectFromDrive(folderId, cached ?? undefined);
       try {
         localStorage.setItem(LAST_FOLDER_STORAGE_KEY, folderId);
       } catch {
@@ -274,14 +275,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         isDemoProject: false,
       });
     } catch (err) {
-      const cached = folderId ? await driveSyncManager.tryLoadCachedSnapshot(folderId) : null;
       if (cached) {
         const dataFolderId = cached.collections['project.json'].data.subfolderIds._dockbuddy_data;
         attachSyncManager(set, {
           isDemoMode: false,
           rootFolderId: folderId,
           collections: cached.collections,
-          layout: {
+          layout: cached.layout ?? {
             dataFolderId,
             locksFolderId: '',
             collectionFolderIds: {},

@@ -141,18 +141,33 @@ export async function shareFolderWithWriter(folderId: string, email: string): Pr
 }
 
 export async function listFolderChildren(folderId: string): Promise<DriveFileMeta[]> {
-  const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
-  const fields = encodeURIComponent(
-    'files(id,name,mimeType,modifiedTime,headRevisionId,size,webViewLink,parents)',
-  );
-  const resp = await authorizedGoogleFetch(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=${fields}&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`,
-  );
-  const data = await parseDriveJsonOrThrow<{ files: DriveFileMeta[] }>(
-    resp,
-    'Gagal membaca isi folder Drive',
-  );
-  return data.files ?? [];
+  const fields =
+    'nextPageToken,files(id,name,mimeType,modifiedTime,headRevisionId,size,webViewLink,parents)';
+  const files: DriveFileMeta[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    const params = new URLSearchParams({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields,
+      pageSize: '1000',
+      includeItemsFromAllDrives: 'true',
+      supportsAllDrives: 'true',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+
+    const resp = await authorizedGoogleFetch(
+      `https://www.googleapis.com/drive/v3/files?${params.toString()}`,
+    );
+    const data = await parseDriveJsonOrThrow<{
+      files: DriveFileMeta[];
+      nextPageToken?: string;
+    }>(resp, 'Gagal membaca isi folder Drive');
+    files.push(...(data.files ?? []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+
+  return files;
 }
 
 export async function getFileMetadata(fileId: string): Promise<DriveFileMeta> {
@@ -293,6 +308,7 @@ export interface DriveProjectLayout {
   entityModifiedTimes: Record<string, string>;
   indexFileIds: Partial<Record<CollectionFileName, string>>;
   modifiedTimes: Partial<Record<CollectionFileName, string>>;
+  appendFileModifiedTimes?: Partial<Record<CollectionFileName, Record<string, string>>>;
 }
 
 export async function ensureChildFolder(parentId: string, folderName: string): Promise<DriveFileMeta> {
@@ -320,7 +336,7 @@ export async function readOrRebuildEntityFolder(
   );
 
   const [entityItems, parsedIndex] = await Promise.all([
-    mapWithConcurrency(entityFiles, 6, async (meta) => ({
+    mapWithConcurrency(entityFiles, 8, async (meta) => ({
       meta,
       raw: (await readJsonFile<Record<string, unknown>>(meta.id)) ?? {},
     })),
@@ -404,13 +420,18 @@ export async function readOrRebuildEntityFolder(
 export async function readAppendOnlyDriveFolder(folderId: string): Promise<{
   items: Array<Record<string, unknown>>;
   latestModifiedTime: string;
+  fileModifiedTimes: Record<string, string>;
 }> {
   const children = await listFolderChildren(folderId);
   const eventFiles = children.filter((c) => c.name.endsWith('.json'));
   const combined: Array<Record<string, unknown>> = [];
+  const fileModifiedTimes: Record<string, string> = {};
   let latestModifiedTime = '';
+  for (const meta of eventFiles) {
+    fileModifiedTimes[meta.id] = meta.modifiedTime || '';
+  }
 
-  const eventItems = await mapWithConcurrency(eventFiles, 6, async (meta) => ({
+  const eventItems = await mapWithConcurrency(eventFiles, 8, async (meta) => ({
     meta,
     raw: await readJsonFile<unknown>(meta.id),
   }));
@@ -436,6 +457,7 @@ export async function readAppendOnlyDriveFolder(folderId: string): Promise<{
   return {
     items: combined,
     latestModifiedTime: latestModifiedTime || new Date().toISOString(),
+    fileModifiedTimes,
   };
 }
 
@@ -635,14 +657,19 @@ export async function createProjectDriveStructure(
   };
 }
 
-export async function loadExistingProjectFromDrive(rootFolderId: string): Promise<{
+export async function loadExistingProjectFromDrive(
+  rootFolderId: string,
+  cached?: {
+    collections: CollectionMap;
+    collectionFileIds: Partial<Record<CollectionFileName, string>>;
+    modifiedTimes: Partial<Record<CollectionFileName, string>>;
+    layout?: DriveProjectLayout;
+  },
+): Promise<{
   collections: CollectionMap;
   layout: DriveProjectLayout;
 }> {
-  const [, children] = await Promise.all([
-    getFileMetadata(rootFolderId),
-    listFolderChildren(rootFolderId),
-  ]);
+  const children = await listFolderChildren(rootFolderId);
   const dataFolder = children.find(
     (c) =>
       c.name === DATA_FOLDER_NAME &&
@@ -673,11 +700,12 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
     entityModifiedTimes: {},
     indexFileIds: {},
     modifiedTimes: {},
+    appendFileModifiedTimes: {},
   };
 
   const now = new Date().toISOString();
 
-  await mapWithConcurrency(COLLECTION_FILES, 4, async (fileName) => {
+  await mapWithConcurrency(COLLECTION_FILES, cached ? 12 : 6, async (fileName) => {
     const entityFolderName = ENTITY_COLLECTION_FOLDERS[fileName];
     const appendFolderName = APPEND_ONLY_FOLDERS[fileName];
     const subFolderMeta = entityFolderName
@@ -688,6 +716,94 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
 
     if (entityFolderName && subFolderMeta) {
       layout.collectionFolderIds[fileName] = subFolderMeta.id;
+      const cachedEnvelope = cached
+        ? CollectionSchemas[fileName].safeParse(cached.collections[fileName])
+        : null;
+      if (cached && cachedEnvelope?.success) {
+        const folderChildren = await listFolderChildren(subFolderMeta.id);
+        const indexMeta = folderChildren.find((child) => child.name === INDEX_FILE_NAME);
+        const entityFiles = folderChildren.filter(
+          (child) => child.name.endsWith('.json') && child.name !== INDEX_FILE_NAME,
+        );
+        const entityFilesByName = new Map(entityFiles.map((child) => [child.name, child]));
+        if (indexMeta) {
+          const rawIndex = await readJsonFile<unknown>(indexMeta.id);
+          const parsedIndex = CollectionIndexSchema.safeParse(rawIndex);
+          const cachedItems = cachedEnvelope.data.data as Array<{ id: string }>;
+          const latestModifiedTime = entityFiles.reduce(
+            (latest, child) =>
+              child.modifiedTime && child.modifiedTime > latest ? child.modifiedTime : latest,
+            '',
+          );
+          const cachedIds = cachedItems.map((item) => item.id);
+          const indexedIds = parsedIndex.success ? parsedIndex.data.orderedIds : [];
+          const cachedEntityTimesAvailable =
+            !!cached.layout &&
+            cachedIds.every((id) =>
+              Object.prototype.hasOwnProperty.call(
+                cached.layout!.entityModifiedTimes,
+                `${fileName}:${id}`,
+              ),
+            );
+          const entityTimesUnchanged =
+            parsedIndex.success &&
+            cachedEntityTimesAvailable &&
+            cachedIds.every(
+              (id) =>
+                cached.layout!.entityModifiedTimes[`${fileName}:${id}`] ===
+                (entityFilesByName.get(parsedIndex.data.fileMap[id])?.modifiedTime || ''),
+            );
+          const matchesCachedItems =
+            parsedIndex.success &&
+            indexedIds.length === cachedItems.length &&
+            new Set(cachedIds).size === cachedIds.length &&
+            new Set(indexedIds).size === indexedIds.length &&
+            entityFiles.length === cachedItems.length &&
+            Object.keys(parsedIndex.data.fileMap).length === cachedItems.length &&
+            indexedIds.every(
+              (id, index) =>
+                id === cachedIds[index] &&
+                entityFilesByName.has(parsedIndex.data.fileMap[id]),
+            ) &&
+            entityFilesByName.size === entityFiles.length &&
+            (entityFiles.length === 0 ||
+              (cachedEntityTimesAvailable
+                ? entityTimesUnchanged
+                : latestModifiedTime === cached.modifiedTimes[fileName]));
+
+          if (matchesCachedItems && parsedIndex.success) {
+            let entityMapMatches = true;
+            for (const id of parsedIndex.data.orderedIds) {
+              const meta = entityFilesByName.get(parsedIndex.data.fileMap[id]);
+              if (!meta) {
+                entityMapMatches = false;
+                break;
+              }
+              const key = `${fileName}:${id}`;
+              const cachedFileId = cached.layout?.entityFileIds[key];
+              const cachedModifiedTime = cached.layout?.entityModifiedTimes[key];
+              if (
+                (cachedFileId && cachedFileId !== meta.id) ||
+                (cachedModifiedTime && cachedModifiedTime !== (meta.modifiedTime || ''))
+              ) {
+                entityMapMatches = false;
+                break;
+              }
+              layout.entityFileIds[key] = meta.id;
+              layout.entityModifiedTimes[key] = meta.modifiedTime || '';
+            }
+
+            if (entityMapMatches) {
+              layout.indexFileIds[fileName] = indexMeta.id;
+              layout.modifiedTimes[fileName] =
+                latestModifiedTime || cached.modifiedTimes[fileName] || now;
+              (collections as Record<string, unknown>)[fileName] = cachedEnvelope.data;
+              return;
+            }
+          }
+        }
+      }
+
       const loaded = await readOrRebuildEntityFolder(subFolderMeta.id, fileName);
       Object.assign(layout.entityFileIds, loaded.entityFileIds);
       Object.assign(layout.entityModifiedTimes, loaded.entityModifiedTimes);
@@ -706,7 +822,43 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
 
     if (appendFolderName && subFolderMeta) {
       layout.collectionFolderIds[fileName] = subFolderMeta.id;
+      const cachedEnvelope = cached
+        ? CollectionSchemas[fileName].safeParse(cached.collections[fileName])
+        : null;
+      if (cached && cachedEnvelope?.success) {
+        const eventChildren = (await listFolderChildren(subFolderMeta.id)).filter((child) =>
+          child.name.endsWith('.json'),
+        );
+        const cachedFiles = cached.layout?.appendFileModifiedTimes?.[fileName];
+        const currentFileTimes = Object.fromEntries(
+          eventChildren.map((child) => [child.id, child.modifiedTime || '']),
+        );
+        const latestModifiedTime = eventChildren.reduce(
+          (latest, child) =>
+            child.modifiedTime && child.modifiedTime > latest ? child.modifiedTime : latest,
+          '',
+        );
+        const cachedItemCount = (cachedEnvelope.data.data as unknown[]).length;
+        const filesUnchanged = cachedFiles
+          ? eventChildren.length === Object.keys(cachedFiles).length &&
+            eventChildren.every(
+              (child) => cachedFiles[child.id] === (child.modifiedTime || ''),
+            )
+          : eventChildren.length === cachedItemCount &&
+            !eventChildren.some((child) => child.name.startsWith('compacted_')) &&
+            (eventChildren.length === 0 ||
+              latestModifiedTime === cached.modifiedTimes[fileName]);
+        if (filesUnchanged) {
+          layout.appendFileModifiedTimes![fileName] = currentFileTimes;
+          layout.modifiedTimes[fileName] =
+            latestModifiedTime || cached.modifiedTimes[fileName] || now;
+          (collections as Record<string, unknown>)[fileName] = cachedEnvelope.data;
+          return;
+        }
+      }
+
       const loaded = await readAppendOnlyDriveFolder(subFolderMeta.id);
+      layout.appendFileModifiedTimes![fileName] = loaded.fileModifiedTimes;
       layout.modifiedTimes[fileName] = loaded.latestModifiedTime;
       const envelope = CollectionSchemas[fileName].parse({
         schemaVersion: 1,
@@ -724,6 +876,22 @@ export async function loadExistingProjectFromDrive(rootFolderId: string): Promis
     if (!meta) {
       throw new Error(`Berkas wajib "${fileName}" belum ada di folder ${DATA_FOLDER_NAME}.`);
     }
+    const cachedEnvelope = cached
+      ? CollectionSchemas[fileName].safeParse(cached.collections[fileName])
+      : null;
+    if (
+      cached &&
+      cachedEnvelope?.success &&
+      cached.collectionFileIds[fileName] === meta.id &&
+      !!meta.modifiedTime &&
+      cached.modifiedTimes[fileName] === meta.modifiedTime
+    ) {
+      (collections as Record<string, unknown>)[fileName] = cachedEnvelope.data;
+      layout.collectionFileIds[fileName] = meta.id;
+      layout.modifiedTimes[fileName] = meta.modifiedTime || now;
+      return;
+    }
+
     const raw = await readJsonFile<unknown>(meta.id);
     const parsed = CollectionSchemas[fileName].parse(raw);
     (collections as Record<string, unknown>)[fileName] = parsed;
