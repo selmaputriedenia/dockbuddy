@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { DATA_FOLDER_NAME, PROJECT_SUBFOLDERS } from '@/config/driveStructure';
-import type { FileIndexItem } from '@/domain/types';
+import type { FileIndexItem, ProjectData } from '@/domain/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,21 +36,21 @@ interface ProjectFolder {
   description?: string;
 }
 
-function mapProjectFolders(children: DriveFileMeta[]): ProjectFolder[] {
+function mapProjectFolders(children: DriveFileMeta[], project: ProjectData): ProjectFolder[] {
   const folders = children.filter(
     (child) =>
       child.mimeType === 'application/vnd.google-apps.folder' &&
       child.name !== DATA_FOLDER_NAME,
   );
-  const knownFolders = PROJECT_SUBFOLDERS.flatMap((known) => {
-    const folder = folders.find((child) => child.name === known.label);
-    return folder
-      ? [{ key: known.key, label: known.label, id: folder.id, description: known.description }]
-      : [];
-  });
-  const knownNames = new Set<string>(PROJECT_SUBFOLDERS.map((folder) => folder.label));
+  const knownFolders = PROJECT_SUBFOLDERS.map((known) => ({
+    key: known.key,
+    label: known.label,
+    id: project.subfolderIds[known.key],
+    description: known.description,
+  }));
+  const knownIds = new Set(knownFolders.map((folder) => folder.id));
   const additionalFolders = folders
-    .filter((folder) => !knownNames.has(folder.name))
+    .filter((folder) => !knownIds.has(folder.id))
     .map((folder) => ({
       key: folder.name,
       label: folder.name,
@@ -84,15 +84,14 @@ export function FilesPage() {
 
   useEffect(() => {
     if (!project) return;
+    const knownFolders = mapProjectFolders([], project);
+    setDriveFolders(knownFolders);
+    setActiveFolder((current) =>
+      knownFolders.some((folder) => folder.key === current)
+        ? current
+        : knownFolders[0]?.key || '',
+    );
     if (isDemoProject) {
-      setDriveFolders(
-        PROJECT_SUBFOLDERS.map((folder) => ({
-          key: folder.key,
-          label: folder.label,
-          id: project.subfolderIds[folder.key],
-          description: folder.description,
-        })),
-      );
       return;
     }
 
@@ -100,7 +99,7 @@ export function FilesPage() {
     void listFolderChildren(project.rootFolderId)
       .then((children) => {
         if (!active) return;
-        const folders = mapProjectFolders(children);
+        const folders = mapProjectFolders(children, project);
         setDriveFolders(folders);
         setActiveFolder((current) =>
           folders.some((folder) => folder.key === current) ? current : folders[0]?.key || '',
@@ -225,7 +224,7 @@ export function FilesPage() {
     try {
       const now = new Date().toISOString();
       const rootChildren = await listFolderChildren(project.rootFolderId);
-      const folders = mapProjectFolders(rootChildren);
+      const folders = mapProjectFolders(rootChildren, project);
       const discoveredFiles = (
         await Promise.all(
           folders.map(async (folder) =>

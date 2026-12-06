@@ -2,18 +2,70 @@ import { ENV, hasGooglePickerApiKeyConfigured } from '@/config/env';
 import { getActiveAccessToken } from './googleAuth';
 import type {} from '@/types/global';
 
-function loadPickerApi(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.google?.picker) {
-      resolve();
-      return;
-    }
-    if (!window.gapi) {
-      reject(new Error('Skrip Google API (gapi) belum dimuat.'));
-      return;
-    }
-    window.gapi.load('picker', () => resolve());
+let pickerScriptPromise: Promise<void> | null = null;
+
+function loadPickerScript(): Promise<void> {
+  if (window.gapi) return Promise.resolve();
+  if (pickerScriptPromise) return pickerScriptPromise;
+
+  pickerScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://apis.google.com/js/api.js';
+    script.async = true;
+
+    const timeoutId = window.setTimeout(() => {
+      script.remove();
+      pickerScriptPromise = null;
+      reject(new Error('Google API gagal dimuat dalam batas waktu.'));
+    }, 8000);
+
+    script.onload = () => {
+      window.clearTimeout(timeoutId);
+      if (window.gapi) {
+        resolve();
+      } else {
+        pickerScriptPromise = null;
+        reject(new Error('Skrip Google API dimuat tetapi tidak tersedia.'));
+      }
+    };
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      script.remove();
+      pickerScriptPromise = null;
+      reject(new Error('Skrip Google API gagal dimuat. Periksa koneksi internet.'));
+    };
+
+    document.head.appendChild(script);
   });
+
+  return pickerScriptPromise;
+}
+
+function loadPickerApi(): Promise<void> {
+  if (window.google?.picker) return Promise.resolve();
+
+  return loadPickerScript().then(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const gapi = window.gapi;
+        if (!gapi) {
+          reject(new Error('Skrip Google API (gapi) belum dimuat.'));
+          return;
+        }
+        const timeoutId = window.setTimeout(
+          () => reject(new Error('Google Picker API gagal dimuat dalam batas waktu.')),
+          8000,
+        );
+        gapi.load('picker', () => {
+          window.clearTimeout(timeoutId);
+          if (window.google?.picker) {
+            resolve();
+          } else {
+            reject(new Error('Google Picker API gagal dimuat.'));
+          }
+        });
+      }),
+  );
 }
 
 export async function pickDriveFolder(): Promise<{ id: string; name: string } | null> {
