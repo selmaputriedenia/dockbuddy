@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -13,15 +13,52 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { PROJECT_SUBFOLDERS, type SubfolderKey } from '@/config/driveStructure';
+import { DATA_FOLDER_NAME, PROJECT_SUBFOLDERS } from '@/config/driveStructure';
 import type { FileIndexItem } from '@/domain/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn, formatDateTimeId } from '@/lib/utils';
-import { listFolderChildren, trashDriveFile, uploadFileToDriveFolder } from '@/services/driveApi';
+import {
+  listFolderChildren,
+  trashDriveFile,
+  uploadFileToDriveFolder,
+  type DriveFileMeta,
+} from '@/services/driveApi';
 import { useProjectStore } from '@/stores/useProjectStore';
+import { mergeDriveFileIndex, type DiscoveredDriveFile } from './fileSync';
+
+interface ProjectFolder {
+  key: string;
+  label: string;
+  id: string;
+  description?: string;
+}
+
+function mapProjectFolders(children: DriveFileMeta[]): ProjectFolder[] {
+  const folders = children.filter(
+    (child) =>
+      child.mimeType === 'application/vnd.google-apps.folder' &&
+      child.name !== DATA_FOLDER_NAME,
+  );
+  const knownFolders = PROJECT_SUBFOLDERS.flatMap((known) => {
+    const folder = folders.find((child) => child.name === known.label);
+    return folder
+      ? [{ key: known.key, label: known.label, id: folder.id, description: known.description }]
+      : [];
+  });
+  const knownNames = new Set<string>(PROJECT_SUBFOLDERS.map((folder) => folder.label));
+  const additionalFolders = folders
+    .filter((folder) => !knownNames.has(folder.name))
+    .map((folder) => ({
+      key: folder.name,
+      label: folder.name,
+      id: folder.id,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  return [...knownFolders, ...additionalFolders];
+}
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '0 B';
@@ -34,7 +71,8 @@ export function FilesPage() {
   const { collections, activeMemberId, isDemoProject, saveCollection } = useProjectStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [activeFolder, setActiveFolder] = useState<SubfolderKey>('01_literatur');
+  const [activeFolder, setActiveFolder] = useState('01_literatur');
+  const [driveFolders, setDriveFolders] = useState<ProjectFolder[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTaskToLink, setSelectedTaskToLink] = useState<string>('');
   const [noteInput, setNoteInput] = useState('');
@@ -42,9 +80,45 @@ export function FilesPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  if (!collections) return null;
+  const project = collections?.['project.json'].data;
 
-  const project = collections['project.json'].data;
+  useEffect(() => {
+    if (!project) return;
+    if (isDemoProject) {
+      setDriveFolders(
+        PROJECT_SUBFOLDERS.map((folder) => ({
+          key: folder.key,
+          label: folder.label,
+          id: project.subfolderIds[folder.key],
+          description: folder.description,
+        })),
+      );
+      return;
+    }
+
+    let active = true;
+    void listFolderChildren(project.rootFolderId)
+      .then((children) => {
+        if (!active) return;
+        const folders = mapProjectFolders(children);
+        setDriveFolders(folders);
+        setActiveFolder((current) =>
+          folders.some((folder) => folder.key === current) ? current : folders[0]?.key || '',
+        );
+      })
+      .catch((err) => {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : 'Gagal membaca folder proyek di Drive.');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [project?.rootFolderId, isDemoProject]);
+
+  if (!collections || !project) return null;
+
   const files = collections['files_index.json'].data;
   const tasks = collections['tasks.json'].data;
   const members = collections['members.json'].data;
@@ -64,7 +138,11 @@ export function FilesPage() {
     setErrorMsg(null);
 
     try {
-      const targetFolderId = project.subfolderIds[activeFolder];
+      const targetFolder = driveFolders.find((folder) => folder.key === activeFolder);
+      if (!isDemoProject && !targetFolder) {
+        throw new Error('Folder tujuan tidak ditemukan di dalam folder proyek.');
+      }
+      const targetFolderId = targetFolder?.id || project.subfolderIds['01_literatur'];
       const now = new Date().toISOString();
       const addedItems: FileIndexItem[] = [];
 
@@ -146,41 +224,29 @@ export function FilesPage() {
     setErrorMsg(null);
     try {
       const now = new Date().toISOString();
-      const existingByDriveId = new Map(files.map((f) => [f.driveFileId, f]));
-      const mergedList: FileIndexItem[] = [...files];
-      let addedCount = 0;
+      const rootChildren = await listFolderChildren(project.rootFolderId);
+      const folders = mapProjectFolders(rootChildren);
+      const discoveredFiles = (
+        await Promise.all(
+          folders.map(async (folder) =>
+            (await listFolderChildren(folder.id))
+              .filter((child) => child.mimeType !== 'application/vnd.google-apps.folder')
+              .map((child): DiscoveredDriveFile => ({ ...child, folderKey: folder.key })),
+          ),
+        )
+      ).flat();
+      const merged = mergeDriveFileIndex(files, discoveredFiles, activeMemberId, now);
+      setDriveFolders(folders);
+      setActiveFolder((current) =>
+        folders.some((folder) => folder.key === current) ? current : folders[0]?.key || '',
+      );
 
-      for (const sf of PROJECT_SUBFOLDERS) {
-        const folderId = project.subfolderIds[sf.key];
-        const children = await listFolderChildren(folderId);
-        for (const child of children) {
-          if (child.mimeType === 'application/vnd.google-apps.folder') continue;
-          if (!existingByDriveId.has(child.id)) {
-            mergedList.unshift({
-              id: `file-${child.id}`,
-              revision: 1,
-              updatedBy: activeMemberId,
-              driveFileId: child.id,
-              name: child.name,
-              folderKey: sf.key,
-              mimeType: child.mimeType,
-              sizeBytes: Number(child.size || 0),
-              linkedTaskIds: [],
-              tags: [sf.key],
-              uploadedBy: activeMemberId,
-              webViewLink: child.webViewLink || `https://drive.google.com/file/d/${child.id}/view`,
-              notes: 'Disinkronkan dari Google Drive',
-              updatedAt: child.modifiedTime || now,
-            });
-            addedCount++;
-          }
-        }
+      if (merged.addedCount > 0 || merged.updatedCount > 0) {
+        await saveCollection('files_index.json', merged.items);
       }
-
-      if (addedCount > 0) {
-        await saveCollection('files_index.json', mergedList);
-      }
-      setNotice(`Sinkronisasi selesai: ${addedCount} berkas baru ditemukan dari Drive.`);
+      setNotice(
+        `Sinkronisasi selesai dari ${folders.length} folder: ${merged.addedCount} berkas baru, ${merged.updatedCount} berkas diperbarui.`,
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menyinkronkan isi folder Drive.');
     } finally {
@@ -232,7 +298,7 @@ export function FilesPage() {
     }
   };
 
-  const currentFolderMeta = PROJECT_SUBFOLDERS.find((s) => s.key === activeFolder);
+  const currentFolderMeta = driveFolders.find((folder) => folder.key === activeFolder);
 
   return (
     <motion.div
@@ -275,16 +341,16 @@ export function FilesPage() {
         </div>
       )}
 
-      {/* 7 Subfolder Pills */}
+      {/* Project folder pills */}
       <div className="flex flex-wrap gap-2">
-        {PROJECT_SUBFOLDERS.map((sf) => {
-          const count = files.filter((f) => f.folderKey === sf.key).length;
-          const active = activeFolder === sf.key;
+        {driveFolders.map((folder) => {
+          const count = files.filter((f) => f.folderKey === folder.key).length;
+          const active = activeFolder === folder.key;
           return (
             <button
-              key={sf.key}
+              key={folder.key}
               type="button"
-              onClick={() => setActiveFolder(sf.key)}
+              onClick={() => setActiveFolder(folder.key)}
               className={cn(
                 'flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition-all',
                 active
@@ -293,7 +359,7 @@ export function FilesPage() {
               )}
             >
               <FolderOpen className="h-3.5 w-3.5" />
-              <span className="font-mono">{sf.label}</span>
+              <span className="font-mono">{folder.label}</span>
               <span
                 className={cn(
                   'rounded-full px-2 py-0.5 text-[10px]',

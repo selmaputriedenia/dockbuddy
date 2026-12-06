@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  BookText,
   CheckCircle2,
+  ExternalLink,
   Lock,
   MessageSquare,
   Send,
@@ -59,6 +61,7 @@ export function TaskDetailDialog({ task, open, onOpenChange }: TaskDetailDialogP
   const tasks = collections['tasks.json'].data;
   const members = collections['members.json'].data;
   const files = collections['files_index.json'].data;
+  const docs = collections['docs_index.json'].data;
 
   // Selalu ambil versi terbaru task dari store
   const liveTask = tasks.find((t) => t.id === task.id) ?? task;
@@ -66,6 +69,7 @@ export function TaskDetailDialog({ task, open, onOpenChange }: TaskDetailDialogP
   const designatedReviewers = getDesignatedReviewers(liveTask, members);
   const approvalCheck = canMemberApproveTask(liveTask, activeMemberId, members);
   const linkedFiles = files.filter((f) => liveTask.driveFileIds.includes(f.driveFileId));
+  const linkedDocs = docs.filter((doc) => doc.linkedTaskId === liveTask.id);
 
   const handleStatusChange = async (next: TaskStatus) => {
     setActionError(null);
@@ -301,6 +305,43 @@ export function TaskDetailDialog({ task, open, onOpenChange }: TaskDetailDialogP
                   className="rounded-xl border bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 hover:underline"
                 >
                   {f.name}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {linkedDocs.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-slate-700">
+              Catatan Google Docs Terkait ({linkedDocs.length})
+            </p>
+            <div className="space-y-2">
+              {linkedDocs.map((doc) => (
+                <a
+                  key={doc.id}
+                  href={doc.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 hover:border-violet-300 hover:bg-violet-100/70"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <BookText className="h-4 w-4 shrink-0 text-violet-700" />
+                      <span className="truncate text-xs font-semibold text-violet-900">
+                        {doc.title}
+                      </span>
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0 text-violet-700" />
+                  </span>
+                  <span className="mt-1 block pl-6 text-[10px] font-medium text-violet-700">
+                    {doc.category}
+                  </span>
+                  {doc.lastSyncedSummary && (
+                    <span className="mt-1 block pl-6 text-[11px] leading-relaxed text-slate-600">
+                      {doc.lastSyncedSummary}
+                    </span>
+                  )}
                 </a>
               ))}
             </div>

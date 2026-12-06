@@ -61,7 +61,7 @@ Website hanya bisa dipakai untuk login dari alamat HTTPS GitHub Pages atau `http
    - Antrean review tugas & notifikasi in-app (`notifications.json`).
 
 4. **File Manager Google Drive**
-   - Penjelajah 7 folder kerja (`01_literatur` s.d. `07_laporan`), unggah langsung ke Drive, sinkronisasi isi folder dari Drive, serta penautan berkas ke tugas (`files_index.json`).
+   - Penjelajah semua folder langsung di dalam folder proyek, termasuk 7 folder kerja (`01_literatur` s.d. `07_laporan`), unggah langsung ke Drive, serta sinkronisasi indeks yang menambahkan berkas baru dan memperbarui metadata berkas yang sudah terdaftar (`files_index.json`).
 
 5. **Google Docs & Log Keputusan Ilmiah**
    - Pembuatan Google Doc ber-template (*Notulen*, *Protokol*, *Catatan Analisis*, *Draft Laporan*) langsung lewat **Google Docs API v1**.
